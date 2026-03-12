@@ -1,14 +1,23 @@
+import java.io.*;
 import java.util.*;
 
 /* Reservation object */
-class Reservation {
+class Reservation implements Serializable {
 
+    private static final long serialVersionUID = 1L;
+
+    private String reservationId;
     private String guestName;
     private String roomType;
 
-    public Reservation(String guestName, String roomType) {
+    public Reservation(String reservationId, String guestName, String roomType) {
+        this.reservationId = reservationId;
         this.guestName = guestName;
         this.roomType = roomType;
+    }
+
+    public String getReservationId() {
+        return reservationId;
     }
 
     public String getGuestName() {
@@ -18,100 +27,128 @@ class Reservation {
     public String getRoomType() {
         return roomType;
     }
+
+    public void displayReservation() {
+        System.out.println(reservationId + " | " + guestName + " | " + roomType);
+    }
 }
 
-/* Shared inventory */
-class RoomInventory {
+/* Inventory state */
+class RoomInventory implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private Map<String, Integer> inventory = new HashMap<>();
 
     public RoomInventory() {
-        inventory.put("Single", 2);
+        inventory.put("Single", 3);
         inventory.put("Double", 2);
         inventory.put("Suite", 1);
     }
 
-    /* synchronized critical section */
-    public synchronized boolean allocateRoom(String roomType, String guestName) {
+    public Map<String, Integer> getInventory() {
+        return inventory;
+    }
 
-        int available = inventory.getOrDefault(roomType, 0);
-
-        if (available <= 0) {
-            System.out.println("No rooms available for " + guestName + " (" + roomType + ")");
-            return false;
+    public void displayInventory() {
+        System.out.println("\nCurrent Inventory:");
+        for (String type : inventory.keySet()) {
+            System.out.println(type + " : " + inventory.get(type));
         }
-
-        inventory.put(roomType, available - 1);
-
-        System.out.println("Room allocated to " + guestName + " | Type: " + roomType +
-                " | Remaining: " + inventory.get(roomType));
-
-        return true;
     }
 }
 
-/* Shared booking queue */
-class BookingQueue {
+/* System state container */
+class SystemState implements Serializable {
 
-    private Queue<Reservation> queue = new LinkedList<>();
+    private static final long serialVersionUID = 1L;
 
-    public synchronized void addRequest(Reservation reservation) {
-        queue.add(reservation);
-    }
-
-    public synchronized Reservation getRequest() {
-        return queue.poll();
-    }
-}
-
-/* Booking processor thread */
-class BookingProcessor extends Thread {
-
-    private BookingQueue queue;
     private RoomInventory inventory;
+    private List<Reservation> reservations;
 
-    public BookingProcessor(BookingQueue queue, RoomInventory inventory) {
-        this.queue = queue;
+    public SystemState(RoomInventory inventory, List<Reservation> reservations) {
         this.inventory = inventory;
+        this.reservations = reservations;
     }
 
-    public void run() {
+    public RoomInventory getInventory() {
+        return inventory;
+    }
 
-        while (true) {
+    public List<Reservation> getReservations() {
+        return reservations;
+    }
+}
 
-            Reservation reservation;
+/* Persistence service */
+class PersistenceService {
 
-            synchronized (queue) {
-                reservation = queue.getRequest();
-            }
+    private static final String FILE_NAME = "system_state.dat";
 
-            if (reservation == null) {
-                break;
-            }
+    public void saveState(SystemState state) {
 
-            inventory.allocateRoom(reservation.getRoomType(), reservation.getGuestName());
+        try (ObjectOutputStream out =
+                     new ObjectOutputStream(new FileOutputStream(FILE_NAME))) {
+
+            out.writeObject(state);
+            System.out.println("System state saved successfully.");
+
+        } catch (IOException e) {
+            System.out.println("Error saving system state: " + e.getMessage());
+        }
+    }
+
+    public SystemState loadState() {
+
+        try (ObjectInputStream in =
+                     new ObjectInputStream(new FileInputStream(FILE_NAME))) {
+
+            System.out.println("System state restored from file.");
+            return (SystemState) in.readObject();
+
+        } catch (Exception e) {
+
+            System.out.println("No previous state found. Starting fresh.");
+            return null;
         }
     }
 }
 
 /* Main application */
-public class ConcurrentBookingApp {
+public class PersistenceApp {
 
     public static void main(String[] args) {
 
-        RoomInventory inventory = new RoomInventory();
-        BookingQueue queue = new BookingQueue();
+        PersistenceService persistenceService = new PersistenceService();
 
-        queue.addRequest(new Reservation("Alice", "Single"));
-        queue.addRequest(new Reservation("Bob", "Single"));
-        queue.addRequest(new Reservation("Charlie", "Single"));
-        queue.addRequest(new Reservation("David", "Double"));
-        queue.addRequest(new Reservation("Emma", "Suite"));
+        SystemState restoredState = persistenceService.loadState();
 
-        BookingProcessor t1 = new BookingProcessor(queue, inventory);
-        BookingProcessor t2 = new BookingProcessor(queue, inventory);
+        RoomInventory inventory;
+        List<Reservation> reservations;
 
-        t1.start();
-        t2.start();
+        if (restoredState != null) {
+
+            inventory = restoredState.getInventory();
+            reservations = restoredState.getReservations();
+
+        } else {
+
+            inventory = new RoomInventory();
+            reservations = new ArrayList<>();
+
+            reservations.add(new Reservation("RES201", "Alice", "Single"));
+            reservations.add(new Reservation("RES202", "Bob", "Double"));
+        }
+
+        inventory.displayInventory();
+
+        System.out.println("\nBooking History:");
+        for (Reservation r : reservations) {
+            r.displayReservation();
+        }
+
+        SystemState state = new SystemState(inventory, reservations);
+
+        persistenceService.saveState(state);
     }
 }
