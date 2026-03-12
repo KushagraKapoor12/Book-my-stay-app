@@ -3,20 +3,12 @@ import java.util.*;
 /* Reservation object */
 class Reservation {
 
-    private String reservationId;
     private String guestName;
     private String roomType;
-    private String roomId;
 
-    public Reservation(String reservationId, String guestName, String roomType, String roomId) {
-        this.reservationId = reservationId;
+    public Reservation(String guestName, String roomType) {
         this.guestName = guestName;
         this.roomType = roomType;
-        this.roomId = roomId;
-    }
-
-    public String getReservationId() {
-        return reservationId;
     }
 
     public String getGuestName() {
@@ -26,13 +18,9 @@ class Reservation {
     public String getRoomType() {
         return roomType;
     }
-
-    public String getRoomId() {
-        return roomId;
-    }
 }
 
-/* Inventory management */
+/* Shared inventory */
 class RoomInventory {
 
     private Map<String, Integer> inventory = new HashMap<>();
@@ -43,104 +31,87 @@ class RoomInventory {
         inventory.put("Suite", 1);
     }
 
-    public void increaseAvailability(String roomType) {
-        inventory.put(roomType, inventory.get(roomType) + 1);
-    }
+    /* synchronized critical section */
+    public synchronized boolean allocateRoom(String roomType, String guestName) {
 
-    public void decreaseAvailability(String roomType) {
-        inventory.put(roomType, inventory.get(roomType) - 1);
-    }
+        int available = inventory.getOrDefault(roomType, 0);
 
-    public void displayInventory() {
-        System.out.println("\nCurrent Inventory:");
-        for (String type : inventory.keySet()) {
-            System.out.println(type + " Available: " + inventory.get(type));
+        if (available <= 0) {
+            System.out.println("No rooms available for " + guestName + " (" + roomType + ")");
+            return false;
         }
+
+        inventory.put(roomType, available - 1);
+
+        System.out.println("Room allocated to " + guestName + " | Type: " + roomType +
+                " | Remaining: " + inventory.get(roomType));
+
+        return true;
     }
 }
 
-/* Booking history */
-class BookingHistory {
+/* Shared booking queue */
+class BookingQueue {
 
-    private Map<String, Reservation> history = new HashMap<>();
+    private Queue<Reservation> queue = new LinkedList<>();
 
-    public void addReservation(Reservation reservation) {
-        history.put(reservation.getReservationId(), reservation);
+    public synchronized void addRequest(Reservation reservation) {
+        queue.add(reservation);
     }
 
-    public Reservation getReservation(String reservationId) {
-        return history.get(reservationId);
-    }
-
-    public void removeReservation(String reservationId) {
-        history.remove(reservationId);
+    public synchronized Reservation getRequest() {
+        return queue.poll();
     }
 }
 
-/* Cancellation service */
-class CancellationService {
+/* Booking processor thread */
+class BookingProcessor extends Thread {
 
+    private BookingQueue queue;
     private RoomInventory inventory;
-    private BookingHistory history;
 
-    // stack for rollback tracking
-    private Stack<String> releasedRoomIds = new Stack<>();
-
-    public CancellationService(RoomInventory inventory, BookingHistory history) {
+    public BookingProcessor(BookingQueue queue, RoomInventory inventory) {
+        this.queue = queue;
         this.inventory = inventory;
-        this.history = history;
     }
 
-    public void cancelReservation(String reservationId) {
+    public void run() {
 
-        Reservation reservation = history.getReservation(reservationId);
+        while (true) {
 
-        if (reservation == null) {
-            System.out.println("Cancellation failed: Reservation not found.");
-            return;
+            Reservation reservation;
+
+            synchronized (queue) {
+                reservation = queue.getRequest();
+            }
+
+            if (reservation == null) {
+                break;
+            }
+
+            inventory.allocateRoom(reservation.getRoomType(), reservation.getGuestName());
         }
-
-        // push released room ID
-        releasedRoomIds.push(reservation.getRoomId());
-
-        // restore inventory
-        inventory.increaseAvailability(reservation.getRoomType());
-
-        // remove reservation from history
-        history.removeReservation(reservationId);
-
-        System.out.println("Reservation cancelled successfully.");
-        System.out.println("Released Room ID: " + reservation.getRoomId());
-    }
-
-    public void displayRollbackStack() {
-        System.out.println("\nRollback Stack (Released Room IDs): " + releasedRoomIds);
     }
 }
 
 /* Main application */
-public class BookingCancellationApp {
+public class ConcurrentBookingApp {
 
     public static void main(String[] args) {
 
         RoomInventory inventory = new RoomInventory();
-        BookingHistory history = new BookingHistory();
+        BookingQueue queue = new BookingQueue();
 
-        Reservation r1 = new Reservation("RES101", "Alice", "Single", "S101");
-        Reservation r2 = new Reservation("RES102", "Bob", "Double", "D201");
+        queue.addRequest(new Reservation("Alice", "Single"));
+        queue.addRequest(new Reservation("Bob", "Single"));
+        queue.addRequest(new Reservation("Charlie", "Single"));
+        queue.addRequest(new Reservation("David", "Double"));
+        queue.addRequest(new Reservation("Emma", "Suite"));
 
-        history.addReservation(r1);
-        history.addReservation(r2);
+        BookingProcessor t1 = new BookingProcessor(queue, inventory);
+        BookingProcessor t2 = new BookingProcessor(queue, inventory);
 
-        inventory.decreaseAvailability("Single");
-        inventory.decreaseAvailability("Double");
-
-        CancellationService cancellationService = new CancellationService(inventory, history);
-
-        cancellationService.cancelReservation("RES101");
-
-        inventory.displayInventory();
-
-        cancellationService.displayRollbackStack();
+        t1.start();
+        t2.start();
     }
 }
