@@ -1,20 +1,86 @@
-public class UseCase1HotelBookingSystem {
+abstract class Room {
 
-    /**
-     * Main method – Entry point of the Java application
-     * JVM starts program execution from here.
-     *
-     * @param args Command line arguments
-     */
+    protected int beds;
+    protected int size;
+    protected double price;
+
+    public Room(int beds, int size, double price) {
+        this.beds = beds;
+        this.size = size;
+        this.price = price;
+    }
+
+    public abstract void displayRoomDetails();
+}
+
+class SingleRoom extends Room {
+
+    public SingleRoom() {
+        super(1, 200, 100.0);
+    }
+
+    @Override
+    public void displayRoomDetails() {
+        System.out.println("Room Type: Single Room");
+        System.out.println("Beds: " + beds);
+        System.out.println("Size: " + size + " sq ft");
+        System.out.println("Price: $" + price);
+    }
+}
+
+class DoubleRoom extends Room {
+
+    public DoubleRoom() {
+        super(2, 350, 180.0);
+    }
+
+    @Override
+    public void displayRoomDetails() {
+        System.out.println("Room Type: Double Room");
+        System.out.println("Beds: " + beds);
+        System.out.println("Size: " + size + " sq ft");
+        System.out.println("Price: $" + price);
+    }
+}
+
+class SuiteRoom extends Room {
+
+    public SuiteRoom() {
+        super(3, 600, 350.0);
+    }
+
+    @Override
+    public void displayRoomDetails() {
+        System.out.println("Room Type: Suite Room");
+        System.out.println("Beds: " + beds);
+        System.out.println("Size: " + size + " sq ft");
+        System.out.println("Price: $" + price);
+    }
+}
+
+public class BookMyStayApp {
+
     public static void main(String[] args) {
-        System.out.println("   Welcome to Book My Stay App   ");
-        System.out.println("   Hotel Booking System v1.0     ");
 
-        // Application information
-        System.out.println("Initializing Hotel Booking System...");
-        System.out.println("Application started successfully.");
+        Room single = new SingleRoom();
+        Room doubleRoom = new DoubleRoom();
+        Room suite = new SuiteRoom();
 
-        // End message
-        System.out.println("Thank you for using Book My Stay!");
+        int singleAvailability = 5;
+        int doubleAvailability = 3;
+        int suiteAvailability = 2;
+
+        System.out.println("Welcome to Book My Stay App\n");
+
+        single.displayRoomDetails();
+        System.out.println("Available: " + singleAvailability);
+        System.out.println();
+
+        doubleRoom.displayRoomDetails();
+        System.out.println("Available: " + doubleAvailability);
+        System.out.println();
+
+        suite.displayRoomDetails();
+        System.out.println("Available: " + suiteAvailability);
     }
 }
